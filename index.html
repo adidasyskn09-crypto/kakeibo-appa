@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <link rel="manifest" href="manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f5f5f5;
+  margin: 0;
+  padding-bottom: 80px; /* ←これ追加 */
+}
+
+.container {
+  background: white;
+  padding: 15px;
+  margin: 10px;
+  border-radius: 10px;
+}
+
+h2 {
+  text-align: center;
+}
+
+input, select, button {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px; /* ←スマホ用に大きく */
+  font-size: 16px;
+  border-radius: 5px;
+  border: 1px solid #ccc;
+}
+
+button {
+  background: #4CAF50;
+  color: white;
+  border: none;
+}
+
+button:active {
+  opacity: 0.8;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  background: #fafafa;
+  margin-top: 5px;
+  padding: 10px;
+  border-radius: 5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+canvas {
+  width: 100% !important;
+  height: auto !important;
+  margin-top: 20px;
+}
+
+.container {
+  background: white;
+  padding: 15px;
+  margin: 10px;
+  border-radius: 15px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+}
+button {
+  background: #4CAF50;
+  color: white;
+  border: none;
+  font-weight: bold;
+  transition: 0.2s;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+#incomeBtn {
+  background: #4caf50;
+}
+
+#expenseBtn {
+  background: #f44336;
+}
+
+</style>
+  <title>会計アプリ</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>会計アプリ</h2>
+
+<input type="date" id="date">
+
+<div style="display:flex; gap:10px;">
+  <button id="incomeBtn" onclick="setType('income')">収入</button>
+  <button id="expenseBtn" onclick="setType('expense')">支出</button>
+</div>
+
+<select id="category">
+  <option value="食材">食材</option>
+  <option value="交通費">交通費</option>
+  <option value="人件費">人件費</option>
+  <option value="その他">その他</option>
+</select>
+
+<input type="number" id="amount" placeholder="金額">
+<input type="text" id="memo" placeholder="メモ">
+
+<button onclick="downloadCSV()">CSVダウンロード</button>
+
+<ul id="list"></ul>
+
+<p>合計: <span id="total">0</span>円</p>
+<p>収入: <span id="income">0</span>円</p>
+<p>支出: <span id="expense">0</span>円</p>
+
+<div id="monthly"></div>
+
+<canvas id="chart"></canvas>
+
+</div> <!-- container終了 -->
+
+<!-- ★ここに固定ボタン -->
+<div style="
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: white;
+  padding: 10px;
+  box-shadow: 0 -2px 5px rgba(0,0,0,0.1);
+">
+  <button onclick="add()">追加</button>
+</div>
+
+</body>
+
+<script>
+let records = JSON.parse(localStorage.getItem("records")) || [];
+
+function save() {
+  localStorage.setItem("records", JSON.stringify(records));
+}
+
+function add() {
+  const date = document.getElementById("date").value;
+  const category = document.getElementById("category").value;
+  let amount = Number(document.getElementById("amount").value);
+  const memo = document.getElementById("memo").value;
+
+  // ★ここが正解
+  if (type === "expense") {
+    amount = -Math.abs(amount);
+  } else {
+    amount = Math.abs(amount);
+  }
+
+  if (!date || !amount) return;
+
+  // ★typeも保存
+  records.push({ date, category, amount, memo, type });
+
+  save();
+  render();
+
+document.getElementById("amount").value = "";
+document.getElementById("memo").value = "";
+}
+
+function deleteRecord(index) {
+  records.splice(index, 1);
+  save();
+  render();
+}
+
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+
+  let total = 0;
+  let income = 0;
+  let expense = 0;
+
+  records.forEach((r, index) => {
+    total += r.amount;
+
+    if (r.amount >= 0) income += r.amount;
+    else expense += r.amount;
+
+    const li = document.createElement("li");
+    li.textContent = `${r.date} / ${r.type === "income" ? "収入" : "支出"} / ${r.category} / ${r.amount}円 / ${r.memo}`;
+    const btn = document.createElement("button");
+   btn.textContent = "✖";
+btn.style.background = "red";
+btn.style.color = "white";
+btn.style.border = "none";
+btn.style.padding = "5px 10px";
+btn.style.borderRadius = "5px";
+    btn.onclick = () => deleteRecord(index);
+
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+
+  document.getElementById("total").textContent = total;
+  document.getElementById("income").textContent = income;
+  document.getElementById("expense").textContent = expense;
+
+  showMonthly();
+  drawChart();
+}
+
+function getMonthlyTotal() {
+  const monthly = {};
+
+  records.forEach(r => {
+    const month = r.date.slice(0, 7);
+
+    if (!monthly[month]) monthly[month] = 0;
+
+    monthly[month] += r.amount;
+  });
+
+  return monthly;
+}
+
+function showMonthly() {
+  const monthly = getMonthlyTotal();
+  const div = document.getElementById("monthly");
+
+  div.innerHTML = "<h3>月別収支</h3>";
+
+  for (let m in monthly) {
+    div.innerHTML += `<p>${m} : ${monthly[m]}円</p>`;
+  }
+}
+
+function drawChart() {
+  const data = {};
+
+  records.forEach(r => {
+    if (r.type === "expense") { // ★ここ重要
+      if (!data[r.category]) data[r.category] = 0;
+      data[r.category] += Math.abs(r.amount);
+    }
+  });
+
+  const ctx = document.getElementById("chart").getContext("2d");
+
+  if (window.myChart) window.myChart.destroy();
+
+  window.myChart = new Chart(ctx, {
+    type: "pie",
+    data: {
+      labels: Object.keys(data),
+      datasets: [{
+        data: Object.values(data)
+      }]
+    }
+  });
+}
+
+function downloadCSV() {
+  let csv = "日付,カテゴリ,金額,メモ\n";
+
+  records.forEach(r => {
+    csv += `${r.date},${r.category},${r.amount},${r.memo}\n`;
+  });
+
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "kakeibo.csv";
+  a.click();
+}
+
+render();
+
+let type = "expense"; // 初期は支出
+
+function setType(t) {
+  type = t;
+
+  // ボタンの見た目変更
+  document.getElementById("incomeBtn").style.background =
+    t === "income" ? "green" : "#ccc";
+
+  document.getElementById("expenseBtn").style.background =
+    t === "expense" ? "red" : "#ccc";
+}
+
+window.onload = function() {
+  document.getElementById("date").valueAsDate = new Date();
+};
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('service-worker.js');
+}
+
+</script>
+
+</body>
+
+</html>
